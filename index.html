@@ -193,7 +193,7 @@ pre.ocr{white-space:pre-wrap;background:#f8fafc;padding:10px;border-radius:8px;b
 
 <script>
 "use strict";
-const TEST_NO_CLOUD_WRITE=true; // Testversion: Änderungen bleiben lokal, Supabase wird nicht beschrieben.
+const TEST_NO_CLOUD_WRITE=false; // Produktivversion: lokale Speicherung und Supabase-Synchronisierung aktiviert.
 
 const months=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const incomeNames=["Gehalt","Trainergeld","Baukindergeld","Bonus","Weihnachtsgeld","Sonstige Einnahmen"];
@@ -847,8 +847,12 @@ function buildStore(){
 function save(show=true){
  const store=buildStore();
  localStorage.setItem("budget2026_data",JSON.stringify(store));
- if(show)setStatus(sbUser?(TEST_NO_CLOUD_WRITE?"✓ Lokal gespeichert – Cloud-Sync im Test deaktiviert":"✓ Lokal gespeichert – Cloud wird synchronisiert …"):"✓ Gespeichert");
- if(sbUser&&!TEST_NO_CLOUD_WRITE){clearTimeout(cloudWriteTimer);cloudWriteTimer=setTimeout(saveCloud,250);}
+ if(show){
+  if(sbUser&&cloudLoaded)setStatus("✓ Lokal gespeichert – Cloud-Synchronisierung läuft …");
+  else if(sbUser)setStatus("✓ Lokal gespeichert – Cloud noch nicht bereit, bitte Synchronisationsstatus prüfen.");
+  else setStatus("✓ Lokal gespeichert");
+ }
+ if(sbUser&&!TEST_NO_CLOUD_WRITE&&cloudLoaded){clearTimeout(cloudWriteTimer);cloudWriteTimer=setTimeout(saveCloud,250);}
 }
 
 async function saveCloud(){
@@ -893,7 +897,7 @@ function setCloudStatus(text,cls=""){
 function updateCloudUser(user){
  sbUser=user||null;
  const login=document.getElementById("sbLogin"),signup=document.getElementById("sbSignup"),logout=document.getElementById("sbLogout"),u=document.getElementById("cloudUser");
- if(user){login.style.display="none";signup.style.display="none";logout.style.display="inline-block";u.innerHTML='☁️ Angemeldet als <span class="cloud-user">'+escapeHtml(user.email||"")+'</span>';setCloudStatus("✓ Cloud verbunden","cloud-ok");}
+ if(user){login.style.display="none";signup.style.display="none";logout.style.display="inline-block";u.innerHTML='☁️ Angemeldet als <span class="cloud-user">'+escapeHtml(user.email||"")+'</span>';setCloudStatus("⏳ Verbunden – Daten werden geladen …");}
  else{login.style.display="inline-block";signup.style.display="inline-block";logout.style.display="none";u.textContent="";setCloudStatus("Noch nicht angemeldet","");}
 }
 
