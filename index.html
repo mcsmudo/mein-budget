@@ -187,7 +187,7 @@ pre.ocr{white-space:pre-wrap;background:#f8fafc;padding:10px;border-radius:8px;b
 <div class="muted" id="cloudUser"></div>
 </div>
 </div>
-<div class="analysis-nav" id="mainNav"><button class="analysis-tab active" id="navBudget">💰 Budgetübersicht</button><button class="analysis-tab" id="navAnalysis">🔎 Finanzanalyse</button><button class="analysis-tab" id="navRecurring">🔁 Wiederkehrende Fixkosten</button></div><div class="tabs" id="tabs"></div>
+<div class="analysis-nav" id="mainNav"><button class="analysis-tab active" id="navBudget">💰 Budgetübersicht</button><button class="analysis-tab" id="navAnalysis">🔎 Finanzanalyse</button><button class="analysis-tab" id="navRecurring">🔁 Wiederkehrende Fixkosten</button><button class="analysis-tab" id="navSavings">🎯 Sparziele & Rücklagen</button></div><div class="tabs" id="tabs"></div>
 <div id="app"></div>
 </div>
 
@@ -315,7 +315,7 @@ let carryovers=[]; // Freigegebene Monatsüberträge: {fromYear,fromMonth,toYear
 function normalizeExpense(e){const x={...e};if(!x.cat)x.cat="Sonstige";if(!x.analysisCat)x.analysisCat=inferAnalysisCategory(x.desc||"",x.cat);return x;}
 function inferAnalysisCategory(desc,cat){const t=(String(desc)+" "+String(cat)).toLowerCase();if(/aldi|combi|edeka|lidl|netto|rewe|lebensmittel|wochen.*einkauf/.test(t))return "Lebensmittel";if(/amazon|temu|klarna|online|shop/.test(t))return "Online-Shopping";if(/dm|rossmann|drogerie|müller/.test(t))return "Drogerie";if(/restaurant|gaststätte|gasthaus|essen gehen/.test(t))return "Restaurant";if(/auto|kfz|reifen|tanken|tankstelle/.test(t))return "Auto";if(/reparatur|waschmaschine|defekt|handwerker/.test(t))return "Reparatur / Anschaffung";if(/kind|familie|finn|lian/.test(t))return "Familie";if(/sport|kino|freizeit|verein/.test(t))return "Freizeit";return "Sonstiges";}
 function normalizeAllExpenses(){Object.values(allYears).forEach(yd=>{if(Array.isArray(yd))yd.forEach(d=>{if(d&&Array.isArray(d.expenses))d.expenses=d.expenses.map(normalizeExpense);});});}
-function normalizeReserve(){reserve=reserve&&typeof reserve==="object"?reserve:{minimum:5000,balance:5000,transactions:[]};reserve.minimum=5000;if(reserve.balance===null||reserve.balance===undefined||!Number.isFinite(Number(reserve.balance)))reserve.balance=5000;else reserve.balance=Math.max(0,Number(reserve.balance));if(!Array.isArray(reserve.transactions))reserve.transactions=[];reserve.transactions=reserve.transactions.map(x=>({...x,amount:Math.abs(Number(x.amount)||0),direction:x.direction==="in"?"in":"out",reason:String(x.reason||"")}));if(!reserve.initialBalanceSet){reserve.balance=5000;reserve.initialBalanceSet=true;}}
+function normalizeReserve(){reserve=reserve&&typeof reserve==="object"?reserve:{minimum:5000,balance:5000,transactions:[]};reserve.minimum=5000;if(reserve.balance===null||reserve.balance===undefined||!Number.isFinite(Number(reserve.balance)))reserve.balance=5000;else reserve.balance=Math.max(0,Number(reserve.balance));if(!Array.isArray(reserve.transactions))reserve.transactions=[];reserve.transactions=reserve.transactions.map(x=>({...x,amount:Math.abs(Number(x.amount)||0),direction:x.direction==="in"?"in":"out",reason:String(x.reason||"")}));if(!reserve.initialBalanceSet){reserve.balance=5000;reserve.initialBalanceSet=true;}if(!reserve.v22OpeningBalanceCorrected){reserve.balance=5000;reserve.v22OpeningBalanceCorrected=true;}if(!reserve.goal||typeof reserve.goal!=="object")reserve.goal={name:"Urlaub",target:8000,date:"2027-06-30",living:350};if(!Array.isArray(reserve.plannedIncoming))reserve.plannedIncoming=[{id:"tax-refund",name:"Steuererstattung",amount:1200,expected:"2027-03-31"},{id:"kfw",name:"KfW-Förderung",amount:1200,expected:"2027-03-31"},{id:"bonus",name:"Bonus",amount:500,expected:"2027-04-30"},{id:"up-sale",name:"Verkauf VW Up",amount:3000,expected:"2027-02-28"}];}
 function normalizeCarryovers(){
  carryovers=Array.isArray(carryovers)?carryovers:[];
  carryovers=carryovers.map(x=>({
@@ -842,7 +842,7 @@ function buildStore(){
  allYears[String(selectedYear)]=data;
  allPaid[String(selectedYear)]=paid;
  ensureFixedYear(selectedYear);
- return {app:"MeinBudget",formatVersion:7,savedAt:new Date().toISOString(),currentYear:selectedYear,years:allYears,paidYears:allPaid,fixedByYear,specialByYear,fixedRemovedFrom,recurringFixedRules,reserve,carryovers};
+ return {app:"MeinBudget",formatVersion:8,savedAt:new Date().toISOString(),currentYear:selectedYear,years:allYears,paidYears:allPaid,fixedByYear,specialByYear,fixedRemovedFrom,recurringFixedRules,reserve,carryovers};
 }
 function save(show=true){
  const store=buildStore();
@@ -1044,6 +1044,7 @@ initCloudUI();
 document.getElementById("navBudget").onclick=()=>{mainView="budget";render()};
 document.getElementById("navAnalysis").onclick=()=>{mainView="analysis";render()};
 document.getElementById("navRecurring").onclick=()=>{mainView="recurring";render()};
+document.getElementById("navSavings").onclick=()=>{mainView="savings";render()};
 document.getElementById("prevYear").onclick=()=>switchYear(selectedYear-1);
 document.getElementById("nextYear").onclick=()=>switchYear(selectedYear+1);
 document.getElementById("applyYear").onclick=()=>switchYear(document.getElementById("yearInput").value);
@@ -1127,17 +1128,66 @@ document.querySelectorAll('.reserve-delete').forEach(btn=>btn.addEventListener('
 }));
 }
 
+
+function renderSavingsView(){
+ const app=document.getElementById("app");
+ normalizeReserve();
+ if(!reserve.goal || typeof reserve.goal!=="object") reserve.goal={name:"Urlaub",target:8000,date:"2027-06-30",living:350};
+ const goal=reserve.goal;
+ const target=Math.max(0,Number(goal.target)||0),living=Math.max(0,Number(goal.living??350)||0);
+ const balanceNow=reserveBalance(),remaining=Math.max(0,target-balanceNow);
+ const today=new Date();
+ const end=goal.date?new Date(goal.date+"T12:00:00"):new Date(selectedYear,5,30);
+ const startMonth=new Date(2027,0,1); // Sparplanung beginnt fest im Januar 2027; Dezember 2026 bleibt außen vor.
+ const endMonth=new Date(end.getFullYear(),end.getMonth(),1);
+ let monthsLeft=Math.max(1,(endMonth.getFullYear()-startMonth.getFullYear())*12+endMonth.getMonth()-startMonth.getMonth()+1);
+ let projection=balanceNow,rows=[];
+ for(let d=new Date(startMonth);d<=endMonth;d.setMonth(d.getMonth()+1)){
+  const y=d.getFullYear(),m=d.getMonth();
+  const yd=allYears[String(y)];
+  const monthData=yd&&yd[m]?yd[m]:makeData(y)[m];
+  const inc=incomeNames.reduce((sum,n)=>sum+(Number(monthData.income?.[n])||0),0);
+  const fixedAmt=fixedTotalForYear(m,y);
+  const actualVar=(yd&&yd[m]&&Array.isArray(yd[m].expenses))?yd[m].expenses.reduce((sum,e)=>sum+(Number(e.amount)||0),0):0;
+  // Forecast preserves the user's living buffer; recorded variable expenses are treated as part of that budget, not subtracted twice.
+  const potential=Math.max(0,inc-fixedAmt-living);
+  projection+=potential;
+  rows.push({label:months[m]+" "+y,inc,fixedAmt,actualVar,potential,projection});
+ }
+ const fmt=euro;
+ app.innerHTML='<div class="card"><h2>🎯 Sparziele & Rücklagen</h2><div class="muted">Dein Sicherheitsnetz bleibt bei 5.000 €. Sparziele werden aus dem tatsächlichen Rücklagenstand berechnet.</div>'+
+ '<div class="cards" style="margin-top:12px"><div class="stat"><small>Aktuelles Sparguthaben</small><strong>'+fmt(balanceNow)+'</strong></div><div class="stat"><small>Sicherheitsnetz</small><strong>'+fmt(reserve.minimum)+'</strong></div><div class="stat"><small>Sparziel</small><strong>'+fmt(target)+'</strong></div><div class="stat"><small>Noch zu sparen</small><strong class="'+(remaining>0?'negative':'positive')+'">'+fmt(remaining)+'</strong></div></div>'+
+ '<div class="form" style="margin-top:14px"><div><div class="label">Sparziel</div><input id="goalName" type="text" value="'+escapeHtml(goal.name||"")+'"></div><div><div class="label">Zielbetrag (€)</div><input id="goalTarget" type="number" min="0" step="0.01" value="'+target+'"></div><div><div class="label">Zieldatum</div><input id="goalDate" type="date" value="'+escapeHtml(goal.date||"2027-06-30")+'"></div><div><div class="label">Monatlicher Lebenspuffer (€)</div><input id="goalLiving" type="number" min="0" step="1" value="'+living+'"></div><button class="blue" id="saveGoal">Sparziel speichern</button></div></div>'+
+ '<div class="card"><h2>🗓️ Vorgemerkte Geldeingänge</h2><div class="muted">Erwartete Beträge sind nur vorgemerkt und zählen noch nicht zum Sparguthaben. Du kannst Bezeichnung, Betrag und erwartetes Datum jederzeit ändern. Erst mit „Eingang freigeben“ wird der Betrag tatsächlich in die Rücklagen übertragen.</div><div class="tablewrap" style="margin-top:10px"><table class="analysis-table"><thead><tr><th>Bezeichnung</th><th>Betrag (€)</th><th>Voraussichtlich</th><th>Aktion</th></tr></thead><tbody>'+reserve.plannedIncoming.map((x,i)=>'<tr><td><input data-plan-name="'+i+'" value="'+escapeHtml(x.name||"")+'" aria-label="Bezeichnung"></td><td><input data-plan-amount="'+i+'" type="number" min="0" step="0.01" value="'+(Number(x.amount)||0)+'" aria-label="Betrag"></td><td><input data-plan-date="'+i+'" type="date" value="'+escapeHtml(x.expected||"")+'" aria-label="Erwartetes Datum"></td><td><button type="button" class="blue" data-plan-release="'+i+'">Eingang freigeben</button> <button type="button" class="danger" data-plan-delete="'+i+'">🗑️</button></td></tr>').join('')+'</tbody></table></div><div class="reserve-form" style="margin-top:12px"><input id="newPlanName" placeholder="Neuer Eingang, z. B. KfW"><input id="newPlanAmount" type="number" min="0" step="0.01" placeholder="Betrag €"><input id="newPlanDate" type="date"><button type="button" class="blue" id="addPlannedIncoming">Eingang vormerken</button></div><div class="muted" style="margin-top:8px">Vorgemerkt insgesamt: <strong>'+fmt(reserve.plannedIncoming.reduce((a,x)=>a+(Number(x.amount)||0),0))+'</strong> – nicht im tatsächlichen Sparguthaben enthalten.</div></div>'+
+ '<div class="card"><h2>💸 Tatsächliche Übertragung</h2><div class="muted">Erst wenn das Geld wirklich auf dem Girokonto eingegangen ist, trägst du es hier ein und überträgst es in die Rücklagen.</div><div class="reserve-form" style="margin-top:12px"><div><div class="label">Betrag (€)</div><input id="goalTransferAmount" type="number" min="0.01" step="0.01" placeholder="1.200"></div><div><div class="label">Grund</div><input id="goalTransferReason" type="text" placeholder="z. B. KfW-Förderung"></div><button class="blue" id="goalTransfer">Tatsächlich übertragen</button></div><div class="muted" style="margin-top:8px">Die Umbuchung erhöht nur das Sparguthaben. Sie wird nicht als Einnahme gezählt.</div></div>'+
+ '<div class="card"><h2>📅 Monatliches Sparpotenzial bis zum Ziel</h2><div class="muted">Prognose: geplante Einnahmen minus Fix- und Sonderkosten minus '+fmt(living)+' € Lebenspuffer. Variable Ausgaben werden nicht nochmals abgezogen, weil sie aus diesem Puffer bezahlt werden.</div><div class="tablewrap" style="margin-top:10px"><table class="analysis-table"><thead><tr><th>Monat</th><th>Einnahmen geplant</th><th>Fix + Sonderkosten</th><th>Sparpotenzial</th><th>Prognose Rücklage</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.label+'</td><td class="money">'+fmt(r.inc)+'</td><td class="money">'+fmt(r.fixedAmt)+'</td><td class="money '+(r.potential>0?'positive':'')+'">'+fmt(r.potential)+'</td><td class="money">'+fmt(r.projection)+'</td></tr>').join('')+'</tbody></table></div><div class="'+(projection>=target?'goodbox':'warnbox')+'" style="margin-top:12px">'+(projection>=target?'✓ Das Sparziel wäre nach dieser Planung erreichbar.':'Noch nicht ganz: Nach dieser Planung fehlen voraussichtlich '+fmt(Math.max(0,target-projection))+'.')+'</div></div>'+
+ '<div class="card"><h2>🧾 Letzte Rücklagenbewegungen</h2><div class="tablewrap reserve-history"><table><thead><tr><th>Datum</th><th>Richtung</th><th>Betrag</th><th>Grund</th></tr></thead><tbody>'+reserve.transactions.slice(-12).reverse().map(t=>'<tr><td>'+escapeHtml(t.date)+'</td><td>'+(t.direction==="in"?"Giro → Rücklage":"Rücklage → Giro")+'</td><td class="money">'+fmt(t.amount)+'</td><td>'+escapeHtml(t.reason)+'</td></tr>').join('')+'</tbody></table></div></div>';
+ reserve.plannedIncoming.forEach((x,i)=>{
+  const name=document.querySelector('[data-plan-name="'+i+'"]'),amount=document.querySelector('[data-plan-amount="'+i+'"]'),date=document.querySelector('[data-plan-date="'+i+'"]');
+  const update=()=>{x.name=name.value.trim()||"Geldeingang";x.amount=Math.max(0,Number(amount.value)||0);x.expected=date.value||"";save(false);};
+  name.onchange=update;amount.onchange=update;date.onchange=update;
+  const release=document.querySelector('[data-plan-release="'+i+'"]');
+  release.onclick=()=>{update();if(!(x.amount>0)){alert("Bitte einen gültigen Betrag eintragen.");return;}const now=new Date(),dateNow=now.toISOString().slice(0,10);if(!reserveTransfer(now.getMonth(),x.amount,"in",x.name,dateNow)){alert("Übertragung nicht möglich.");return;}reserve.plannedIncoming.splice(i,1);save(false);renderSavingsView();setStatus("✓ "+fmt(x.amount)+" aus "+x.name+" tatsächlich in die Rücklagen übertragen.");};
+  const del=document.querySelector('[data-plan-delete="'+i+'"]');del.onclick=()=>{if(!confirm("Diese Vormerkung löschen?"))return;reserve.plannedIncoming.splice(i,1);save(false);renderSavingsView();};
+ });
+ document.getElementById("addPlannedIncoming").onclick=()=>{const name=document.getElementById("newPlanName").value.trim(),amount=Number(document.getElementById("newPlanAmount").value),expected=document.getElementById("newPlanDate").value;if(!name||!(amount>0)){alert("Bitte Bezeichnung und Betrag eingeben.");return;}reserve.plannedIncoming.push({id:"plan-"+Date.now(),name,amount,expected});save(false);renderSavingsView();};
+ document.getElementById("saveGoal").onclick=()=>{reserve.goal={name:document.getElementById("goalName").value.trim()||"Sparziel",target:Math.max(0,Number(document.getElementById("goalTarget").value)||0),date:document.getElementById("goalDate").value||"2027-06-30",living:Math.max(0,Number(document.getElementById("goalLiving").value)||0)};save(false);renderSavingsView();setStatus("✓ Sparziel gespeichert.");};
+ document.getElementById("goalTransfer").onclick=()=>{const amount=Number(document.getElementById("goalTransferAmount").value),reason=document.getElementById("goalTransferReason").value.trim();if(!(amount>0)||!reason){alert("Bitte Betrag und Grund eingeben.");return;}if(!reserveTransfer(current<0?new Date().getMonth():current,amount,"in",reason,new Date().toISOString().slice(0,10))){alert("Übertragung nicht möglich.");return;}save(false);renderSavingsView();setStatus("✓ "+fmt(amount)+" tatsächlich in die Rücklagen übertragen.");};
+}
+
 function renderAnalysisIfOpen(){
  if(mainView==="analysis") renderAnalysis();
 }
 
 function render(){
- const nb=document.getElementById("navBudget"),na=document.getElementById("navAnalysis"),nr=document.getElementById("navRecurring");
+ const nb=document.getElementById("navBudget"),na=document.getElementById("navAnalysis"),nr=document.getElementById("navRecurring"),ns=document.getElementById("navSavings");
  if(nb)nb.className="analysis-tab "+(mainView==="budget"?"active":"");
  if(na)na.className="analysis-tab "+(mainView==="analysis"?"active":"");
  if(nr)nr.className="analysis-tab "+(mainView==="recurring"?"active":"");
+ if(ns)ns.className="analysis-tab "+(mainView==="savings"?"active":"");
  if(mainView==="analysis"){document.getElementById("tabs").innerHTML="";renderAnalysis();return;}
  if(mainView==="recurring"){document.getElementById("tabs").innerHTML="";renderRecurringView();return;}
+ if(mainView==="savings"){document.getElementById("tabs").innerHTML="";renderSavingsView();return;}
  renderTabs();if(current===-1)renderYear();else{renderMonth();bindOCR()}
 }
 load();
